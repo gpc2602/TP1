@@ -72,12 +72,12 @@ class UserUpdateRequest(BaseModel):
     status_code=status.HTTP_200_OK,
     summary="Inicia sesión con credenciales institucionales y devuelve JWT",
 )
-def login(
+async def login(
     payload: LoginRequest,
     db: Annotated[Any, Depends(get_db)],
 ) -> TokenResponse:
     """Valida credenciales reales contra el repositorio de usuarios y emite token JWT."""
-    user_data = UserRepository.get_by_email(payload.email, db=db)
+    user_data = await UserRepository.get_by_email(payload.email, db=db)
 
     if user_data is None or not verify_password(payload.password, user_data.get("password_hash", "")):
         raise HTTPException(
@@ -108,7 +108,7 @@ def login(
         },
     )
 
-    UserRepository.record_login(user_data["id"], db=db)
+    await UserRepository.record_login(user_data["id"], db=db)
 
     usuario_obj = UsuarioActual(
         id=user_data["id"],
@@ -150,14 +150,14 @@ def read_me(current_user: CurrentUser) -> UsuarioActual:
     response_model=list[dict[str, Any]],
     summary="Lista todos los usuarios del sistema (Admin y Supervisores)",
 )
-def list_users(
+async def list_users(
     db: Annotated[Any, Depends(get_db)],
     _current: Annotated[
         Usuario, Depends(verificar_rol(["administrador", "supervisor"]))
     ],
 ) -> list[dict[str, Any]]:
     """Devuelve la nómina completa de usuarios institucionales y sus roles."""
-    return UserRepository.list_users(db=db)
+    return await UserRepository.list_users(db=db)
 
 
 @router.post(
@@ -166,7 +166,7 @@ def list_users(
     status_code=status.HTTP_201_CREATED,
     summary="Registra un nuevo usuario institucional (Solo Administradores)",
 )
-def create_user(
+async def create_user(
     payload: RegisterRequest,
     db: Annotated[Any, Depends(get_db)],
     _admin: Annotated[
@@ -175,7 +175,7 @@ def create_user(
 ) -> dict[str, Any]:
     """Crea una nueva cuenta con rol y contraseña segura."""
     try:
-        new_u = UserRepository.create_user(
+        new_u = await UserRepository.create_user(
             nombre=payload.nombre,
             email=payload.email,
             password=payload.password,
@@ -204,7 +204,7 @@ def create_user(
     response_model=dict[str, Any],
     summary="Actualiza datos, correo, distrito y rol de un usuario institucional (Solo Administradores)",
 )
-def update_user(
+async def update_user(
     user_id: int,
     payload: UserUpdateRequest,
     db: Annotated[Any, Depends(get_db)],
@@ -214,7 +214,7 @@ def update_user(
 ) -> dict[str, Any]:
     """Actualiza datos personales, correo electrónico y rol institucional de un funcionario."""
     try:
-        updated = UserRepository.update_user(
+        updated = await UserRepository.update_user(
             user_id=user_id,
             nombre=payload.nombre,
             email=payload.email,
@@ -247,7 +247,7 @@ def update_user(
     response_model=dict[str, Any],
     summary="Elimina permanentemente a un usuario del sistema (Solo Administradores)",
 )
-def delete_user(
+async def delete_user(
     user_id: int,
     db: Annotated[Any, Depends(get_db)],
     _admin: Annotated[
@@ -255,14 +255,13 @@ def delete_user(
     ],
 ) -> dict[str, Any]:
     """Elimina una cuenta de usuario institucional y revoca sus credenciales."""
-    # Evitar auto-eliminación por seguridad
     if _admin.id == user_id:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
             detail="No es posible eliminar su propia cuenta de administrador en sesión.",
         )
 
-    deleted = UserRepository.delete_user(user_id=user_id, db=db)
+    deleted = await UserRepository.delete_user(user_id=user_id, db=db)
     if not deleted:
         raise HTTPException(status_code=404, detail="Usuario no encontrado")
 
@@ -282,7 +281,7 @@ def delete_user(
     response_model=dict[str, Any],
     summary="Activa o desactiva una cuenta de usuario (Solo Administradores)",
 )
-def toggle_user_status(
+async def toggle_user_status(
     user_id: int,
     db: Annotated[Any, Depends(get_db)],
     _admin: Annotated[
@@ -290,7 +289,7 @@ def toggle_user_status(
     ],
 ) -> dict[str, Any]:
     """Cambia el estado activo/inactivo de un usuario."""
-    res = UserRepository.toggle_status(user_id, db=db)
+    res = await UserRepository.toggle_status(user_id, db=db)
     if not res:
         raise HTTPException(status_code=404, detail="Usuario no encontrado")
 
@@ -302,5 +301,5 @@ def toggle_user_status(
         action_type="config",
         details=f"Cuenta de {res.get('nombre')} ({res.get('email')}) cambiada a estado {nuevo_estado}.",
         status="success",
-    )
+)
     return res
