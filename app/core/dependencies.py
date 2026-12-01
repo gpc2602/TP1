@@ -46,7 +46,7 @@ async def get_current_user(
     except (TypeError, ValueError) as exc:
         raise _CREDENTIALS_EXCEPTION from exc
 
-    user_data = UserRepository.get_by_id(user_id_int, db=db)
+    user_data = await UserRepository.get_by_id(user_id_int, db=db)
     if not user_data:
         raise _CREDENTIALS_EXCEPTION
 
